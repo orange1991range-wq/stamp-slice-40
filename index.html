@@ -88,6 +88,7 @@
           <option value="line-dark">LINEダークモード</option>
         </select>
       </div>
+      <p class="preview-hint">コマをタップすると切り取り範囲を個別に直せます。「除外」＝ZIPに入れない／「表紙用」「タブ用」＝表紙とタブ画像に使うコマ（指定なしでOK）</p>
       <div id="previewGrid" class="preview-grid" data-bg="checker"></div>
       <div id="warningsBox" class="warnings-box"></div>
       <button id="exportBtn" type="button" class="btn btn-primary" disabled>
@@ -104,6 +105,31 @@
     <footer class="site-footer"><a href="./about.html">運営者情報</a><a href="./privacy.html">プライバシーポリシー</a><span>© きりとりスタンプ</span></footer>
   </main>
 
+
+  <div id="cropEditor" class="crop-editor" hidden>
+    <div class="crop-editor-panel">
+      <h2 class="card-title">切り取り範囲を直す</h2>
+      <p class="preview-hint">枠の中をドラッグで移動、四隅をドラッグで大きさ変更</p>
+      <div id="cropStage" class="crop-stage">
+        <canvas id="cropCanvas"></canvas>
+        <div id="cropFrame" class="crop-frame">
+          <span class="crop-handle" data-handle="nw"></span>
+          <span class="crop-handle" data-handle="ne"></span>
+          <span class="crop-handle" data-handle="sw"></span>
+          <span class="crop-handle" data-handle="se"></span>
+        </div>
+      </div>
+      <div class="crop-btn-row">
+        <button id="cropExpandBtn" type="button" class="btn">広げる</button>
+        <button id="cropShrinkBtn" type="button" class="btn">狭める</button>
+        <button id="cropResetBtn" type="button" class="btn">リセット</button>
+      </div>
+      <div class="crop-btn-row">
+        <button id="cropCancelBtn" type="button" class="btn">キャンセル</button>
+        <button id="cropApplyBtn" type="button" class="btn btn-primary">決定</button>
+      </div>
+    </div>
+  </div>
   <script type="module" src="./src/ui/app.js"></script>
 </body>
 </html>

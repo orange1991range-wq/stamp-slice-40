@@ -25,6 +25,7 @@ const sheetImages = new Map(); // sheetId -> HTMLImageElement
 const processedCanvases = [];  // [{ id, canvas }]
 
 let dragState = null; // { type: 'col'|'row', index: number, sheetId: string }
+let cropEditorState = null; // 個別修正エディタの状態
 
 const el = {};
 
@@ -60,6 +61,15 @@ function cacheElements() {
   el.warningsBox = document.getElementById('warningsBox');
   el.exportBtn = document.getElementById('exportBtn');
   el.statusBar = document.getElementById('statusBar');
+  el.cropEditor = document.getElementById('cropEditor');
+  el.cropStage = document.getElementById('cropStage');
+  el.cropCanvas = document.getElementById('cropCanvas');
+  el.cropFrame = document.getElementById('cropFrame');
+  el.cropExpandBtn = document.getElementById('cropExpandBtn');
+  el.cropShrinkBtn = document.getElementById('cropShrinkBtn');
+  el.cropResetBtn = document.getElementById('cropResetBtn');
+  el.cropCancelBtn = document.getElementById('cropCancelBtn');
+  el.cropApplyBtn = document.getElementById('cropApplyBtn');
 }
 
 function bindEvents() {
@@ -93,6 +103,12 @@ function bindEvents() {
   });
 
   el.exportBtn.addEventListener('click', handleExportZip);
+  el.cropStage.addEventListener('pointerdown', handleCropPointerDown);
+  el.cropExpandBtn.addEventListener('click', () => resizeCropRect(1.08));
+  el.cropShrinkBtn.addEventListener('click', () => resizeCropRect(0.92));
+  el.cropResetBtn.addEventListener('click', resetCropRect);
+  el.cropCancelBtn.addEventListener('click', closeCropEditor);
+  el.cropApplyBtn.addEventListener('click', applyCropEditor);
 
   // ドラッグ中のポインターイベント（windowで受けて指が外れても追従）
   window.addEventListener('pointermove', handlePointerMove, { passive: false });
@@ -261,6 +277,7 @@ function renderGridHandles(sheet) {
 }
 
 function handlePointerMove(e) {
+  if (cropEditorState?.drag) { handleCropPointerMove(e); return; }
   if (!dragState) return;
   const sheet = state.sheets.find((s) => s.id === dragState.sheetId);
   if (!sheet) return;
@@ -290,6 +307,7 @@ function handlePointerMove(e) {
 
 function handlePointerUp() {
   dragState = null;
+  if (cropEditorState) cropEditorState.drag = null;
 }
 
 function clearProcessedCanvases() {
@@ -327,7 +345,7 @@ async function handleProcessAll() {
       const id = `${sheet.id}_r${cell.row}_c${cell.col}`;
       const canvas = processStampRect(img, cell.rect, state.effects);
       processedCanvases.push({ id, canvas });
-      state.stamps.push({ id, sheetId: sheet.id, rect: cell.rect, order: count, excluded: false });
+      state.stamps.push({ id, sheetId: sheet.id, rect: { ...cell.rect }, baseRect: { ...cell.rect }, order: count, excluded: false });
 
       appendPreviewCard(id, count + 1, canvas);
       count++;
@@ -358,6 +376,8 @@ function appendPreviewCard(id, number, canvas) {
   const img = document.createElement('img');
   img.alt = `スタンプ ${number}`;
   img.src = canvas.toDataURL('image/png');
+  img.title = 'タップで切り取り範囲を直す';
+  img.addEventListener('click', () => openCropEditor(id));
 
   const actions = document.createElement('div');
   actions.className = 'preview-actions';
@@ -372,15 +392,15 @@ function appendPreviewCard(id, number, canvas) {
   const mainBtn = document.createElement('button');
   mainBtn.type = 'button';
   mainBtn.className = 'stamp-action-btn main-btn';
-  mainBtn.textContent = 'main';
-  mainBtn.setAttribute('aria-label', 'main.pngに指定');
+  mainBtn.textContent = '表紙用';
+  mainBtn.setAttribute('aria-label', '表紙画像（main.png）に指定');
   mainBtn.addEventListener('click', () => setExportStamp('mainStampId', id));
 
   const tabBtn = document.createElement('button');
   tabBtn.type = 'button';
   tabBtn.className = 'stamp-action-btn tab-btn2';
-  tabBtn.textContent = 'tab';
-  tabBtn.setAttribute('aria-label', 'tab.pngに指定');
+  tabBtn.textContent = 'タブ用';
+  tabBtn.setAttribute('aria-label', 'タブ画像（tab.png）に指定');
   tabBtn.addEventListener('click', () => setExportStamp('tabStampId', id));
 
   actions.append(excludeBtn, mainBtn, tabBtn);
@@ -413,7 +433,7 @@ function setExportStamp(key, id) {
   if (!stamp || stamp.excluded) return;
   state.exportConfig[key] = state.exportConfig[key] === id ? null : id;
   refreshPreviewState();
-  const name = key === 'mainStampId' ? 'main.png' : 'tab.png';
+  const name = key === 'mainStampId' ? '表紙用' : 'タブ用';
   updateStatus(state.exportConfig[key] ? `${name} に指定しました。` : `${name} の指定を解除しました（先頭の有効スタンプを使います）。`);
 }
 
@@ -488,13 +508,144 @@ async function handleExportZip() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
 
-    updateStatus(`ZIP保存を開始しました（全 ${fileCount} ファイル：連番＋main.png＋tab.png）。`);
+    updateStatus(`ZIP保存を開始しました（全 ${fileCount} ファイル：連番＋表紙＋タブ画像）。`);
   } catch (err) {
     console.error(err);
     updateStatus('ZIP作成中にエラーが発生しました。');
   } finally {
     el.exportBtn.disabled = false;
   }
+}
+
+
+// ---- 個別修正エディタ（コマごとの切り取り範囲調整） ----
+function openCropEditor(id) {
+  const stamp = getStamp(id);
+  if (!stamp) return;
+  const sheet = state.sheets.find((sh) => sh.id === stamp.sheetId);
+  const img = sheetImages.get(stamp.sheetId);
+  if (!sheet || !img) return;
+  const r = stamp.rect;
+  const padX = r.w * 0.6;
+  const padY = r.h * 0.6;
+  const view = {
+    x: Math.max(0, r.x - padX),
+    y: Math.max(0, r.y - padY),
+  };
+  view.w = Math.min(sheet.width - view.x, r.w + padX * 2);
+  view.h = Math.min(sheet.height - view.y, r.h + padY * 2);
+  cropEditorState = { stampId: id, sheet, img, view, rect: { ...r }, drag: null };
+  el.cropCanvas.width = Math.round(view.w);
+  el.cropCanvas.height = Math.round(view.h);
+  el.cropCanvas.getContext('2d').drawImage(img, view.x, view.y, view.w, view.h, 0, 0, view.w, view.h);
+  el.cropEditor.hidden = false;
+  renderCropFrame();
+}
+
+function renderCropFrame() {
+  if (!cropEditorState) return;
+  const { view, rect } = cropEditorState;
+  el.cropFrame.style.left = `${((rect.x - view.x) / view.w) * 100}%`;
+  el.cropFrame.style.top = `${((rect.y - view.y) / view.h) * 100}%`;
+  el.cropFrame.style.width = `${(rect.w / view.w) * 100}%`;
+  el.cropFrame.style.height = `${(rect.h / view.h) * 100}%`;
+}
+
+function clampCropRect(rect) {
+  const { sheet } = cropEditorState;
+  const min = 20;
+  rect.w = Math.max(min, Math.min(sheet.width, rect.w));
+  rect.h = Math.max(min, Math.min(sheet.height, rect.h));
+  rect.x = Math.max(0, Math.min(sheet.width - rect.w, rect.x));
+  rect.y = Math.max(0, Math.min(sheet.height - rect.h, rect.y));
+  return rect;
+}
+
+function handleCropPointerDown(e) {
+  if (!cropEditorState) return;
+  const handle = e.target.dataset?.handle;
+  if (!handle && e.target !== el.cropFrame) return;
+  e.preventDefault();
+  cropEditorState.drag = {
+    mode: handle || 'move',
+    startX: e.clientX,
+    startY: e.clientY,
+    orig: { ...cropEditorState.rect },
+  };
+}
+
+function handleCropPointerMove(e) {
+  const st = cropEditorState;
+  if (!st?.drag) return;
+  e.preventDefault();
+  const stageRect = el.cropStage.getBoundingClientRect();
+  const scale = st.view.w / stageRect.width;
+  const dx = (e.clientX - st.drag.startX) * scale;
+  const dy = (e.clientY - st.drag.startY) * scale;
+  const o = st.drag.orig;
+  const r = { ...o };
+  const mode = st.drag.mode;
+  if (mode === 'move') {
+    r.x = o.x + dx;
+    r.y = o.y + dy;
+  } else {
+    if (mode.includes('e')) r.w = o.w + dx;
+    if (mode.includes('s')) r.h = o.h + dy;
+    if (mode.includes('w')) { r.x = o.x + dx; r.w = o.w - dx; }
+    if (mode.includes('n')) { r.y = o.y + dy; r.h = o.h - dy; }
+  }
+  st.rect = clampCropRect(r);
+  renderCropFrame();
+}
+
+function resizeCropRect(factor) {
+  if (!cropEditorState) return;
+  const r = cropEditorState.rect;
+  const cx = r.x + r.w / 2;
+  const cy = r.y + r.h / 2;
+  const w = r.w * factor;
+  const h = r.h * factor;
+  cropEditorState.rect = clampCropRect({ x: cx - w / 2, y: cy - h / 2, w, h });
+  renderCropFrame();
+}
+
+function resetCropRect() {
+  if (!cropEditorState) return;
+  const stamp = getStamp(cropEditorState.stampId);
+  if (!stamp) return;
+  cropEditorState.rect = clampCropRect({ ...stamp.baseRect });
+  renderCropFrame();
+}
+
+function closeCropEditor() {
+  cropEditorState = null;
+  el.cropEditor.hidden = true;
+}
+
+function applyCropEditor() {
+  if (!cropEditorState) return;
+  const stamp = getStamp(cropEditorState.stampId);
+  const img = cropEditorState.img;
+  if (!stamp || !img) { closeCropEditor(); return; }
+  stamp.rect = {
+    x: Math.round(cropEditorState.rect.x),
+    y: Math.round(cropEditorState.rect.y),
+    w: Math.round(cropEditorState.rect.w),
+    h: Math.round(cropEditorState.rect.h),
+  };
+  const canvas = processStampRect(img, stamp.rect, state.effects);
+  const idx = processedCanvases.findIndex((item) => item.id === stamp.id);
+  if (idx >= 0) {
+    releaseCanvas(processedCanvases[idx].canvas);
+    processedCanvases[idx] = { id: stamp.id, canvas };
+  } else {
+    processedCanvases.push({ id: stamp.id, canvas });
+  }
+  const card = el.previewGrid.querySelector(`[data-stamp-id="${stamp.id}"]`);
+  const cardImg = card?.querySelector('img');
+  if (cardImg) cardImg.src = canvas.toDataURL('image/png');
+  closeCropEditor();
+  updateStatus('このコマの切り取り範囲を直しました。');
 }
 
 function updateStatus(message) {
