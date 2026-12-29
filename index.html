@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>StampSlice 40 | LINEスタンプ分割・透過ツール</title>
+  <meta name="description" content="AIで作ったスタンプ画像をiPhoneだけで分割・白透過・フチ取りし、LINE規定のZIPで一括保存できる無料Webツール。" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>StampSlice 40</h1>
+    <p class="app-subtitle">iPhone完結・画像送信なしのLINEスタンプ分割ツール</p>
+  </header>
+
+  <main class="app-main">
+    <!-- STEP 1: 画像読み込み -->
+    <section class="card">
+      <h2 class="card-title">1. スタンプ画像を選ぶ</h2>
+      <label class="file-drop-label" for="fileInput">
+        <span>＋ 画像を追加（1枚〜複数枚）</span>
+        <input id="fileInput" type="file" accept="image/*" multiple />
+      </label>
+      <div id="sheetTabs" class="sheet-tabs"></div>
+    </section>
+
+    <!-- STEP 2: 分割グリッド調整 -->
+    <section class="card">
+      <h2 class="card-title">2. 分割ラインを合わせる</h2>
+      <div class="grid-controls">
+        <div class="field">
+          <label for="rowsInput">行（たて）</label>
+          <input id="rowsInput" type="number" min="1" max="10" value="4" inputmode="numeric" />
+        </div>
+        <div class="field">
+          <label for="colsInput">列（よこ）</label>
+          <input id="colsInput" type="number" min="1" max="10" value="6" inputmode="numeric" />
+        </div>
+        <button id="applyGridBtn" type="button" class="btn">反映</button>
+      </div>
+
+      <div id="gridStage" class="grid-stage" hidden>
+        <canvas id="gridCanvas"></canvas>
+        <div id="gridHandles" class="grid-handles"></div>
+      </div>
+    </section>
+
+    <!-- STEP 3: 透過・フチ取り設定 -->
+    <section class="card">
+      <h2 class="card-title">3. 透過・フチ取り設定</h2>
+      <div class="effect-row">
+        <label for="transparentBg">外周から白背景を透過</label>
+        <input id="transparentBg" type="checkbox" checked />
+      </div>
+      <div class="effect-row">
+        <label for="threshold">透過のしきい値 (<span id="thresholdVal">25</span>)</label>
+        <input id="threshold" type="range" min="0" max="100" value="25" />
+      </div>
+      <div class="effect-row">
+        <label for="outlineWidth">白フチの太さ (<span id="outlineWidthVal">4px</span>)</label>
+        <input id="outlineWidth" type="range" min="0" max="16" value="4" />
+      </div>
+      <div class="effect-row">
+        <label for="outlineColor">フチの色</label>
+        <input id="outlineColor" type="color" value="#FFFFFF" />
+      </div>
+      <div class="effect-row">
+        <label for="padding">周囲の余白 (<span id="paddingVal">8px</span>)</label>
+        <input id="padding" type="range" min="0" max="24" value="8" />
+      </div>
+      <button id="processBtn" type="button" class="btn btn-primary">一括生成してプレビュー</button>
+    </section>
+
+    <!-- STEP 4: プレビュー・保存 -->
+    <section class="card">
+      <h2 class="card-title">
+        <span>4. 確認してZIP保存</span>
+        <span id="stampCountBadge" class="badge">0 / 40個</span>
+      </h2>
+      <div class="preview-toolbar">
+        <label for="previewBg">背景プレビュー</label>
+        <select id="previewBg">
+          <option value="checker">市松（透過確認）</option>
+          <option value="line-light">LINEトーク風（明）</option>
+          <option value="line-dark">LINEダークモード</option>
+        </select>
+      </div>
+      <div id="previewGrid" class="preview-grid" data-bg="checker"></div>
+      <div id="warningsBox" class="warnings-box"></div>
+      <button id="exportBtn" type="button" class="btn btn-primary" disabled>
+        LINE提出用ZIPを保存
+      </button>
+    </section>
+
+    <div id="statusBar" class="status-bar" aria-live="polite"></div>
+  </main>
+
+  <script type="module" src="./src/ui/app.js"></script>
+</body>
+</html>
