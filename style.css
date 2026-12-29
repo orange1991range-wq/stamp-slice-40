@@ -410,3 +410,14 @@ body {
     font-size: 0.78rem;
   }
 }
+
+/* サイト共通ナビ・記事ページ */
+.site-nav { display:flex; gap:12px; flex-wrap:wrap; margin-top:8px; font-size:0.82rem; }
+.site-nav a, .site-footer a { color: var(--muted); text-decoration:none; }
+.site-nav a:hover, .site-footer a:hover { color: var(--text); }
+.site-footer { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; font-size:0.78rem; color:var(--muted); padding:10px 4px; }
+.article p, .article li { font-size:0.92rem; line-height:1.8; }
+.article h2 { font-size:1.15rem; margin:4px 0 12px; }
+.article h3 { font-size:1rem; margin:20px 0 6px; }
+.article a { color:#4cc38a; }
+.article ul { padding-left:1.2em; }
