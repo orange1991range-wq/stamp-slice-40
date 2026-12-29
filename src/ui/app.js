@@ -309,6 +309,8 @@ async function handleProcessAll() {
   el.exportBtn.disabled = true;
   clearProcessedCanvases();
   state.stamps = [];
+  state.exportConfig.mainStampId = null;
+  state.exportConfig.tabStampId = null;
   el.previewGrid.innerHTML = '';
   el.previewGrid.dataset.bg = state.preview.background;
 
@@ -325,7 +327,7 @@ async function handleProcessAll() {
       const id = `${sheet.id}_r${cell.row}_c${cell.col}`;
       const canvas = processStampRect(img, cell.rect, state.effects);
       processedCanvases.push({ id, canvas });
-      state.stamps.push({ id, sheetId: sheet.id, rect: cell.rect, order: count });
+      state.stamps.push({ id, sheetId: sheet.id, rect: cell.rect, order: count, excluded: false });
 
       appendPreviewCard(id, count + 1, canvas);
       count++;
@@ -339,20 +341,15 @@ async function handleProcessAll() {
     if (count >= maxCount) break;
   }
 
-  el.stampCountBadge.textContent = `${count} / 40個`;
-  const countOk = LINE_SPEC.allowedCounts.includes(count);
-  el.warningsBox.innerHTML = countOk
-    ? ''
-    : `<div class="warn-text">※現在 ${count} 個です（LINE規定は 8 / 16 / 24 / 32 / 40 個）。</div>`;
-
+  refreshPreviewState();
   el.processBtn.disabled = false;
-  el.exportBtn.disabled = count === 0;
   updateStatus(`${count} 個のスタンプを生成しました。プレビューで確認してZIP保存できます。`);
 }
 
 function appendPreviewCard(id, number, canvas) {
   const card = document.createElement('div');
   card.className = 'preview-card';
+  card.dataset.stampId = id;
 
   const label = document.createElement('span');
   label.className = 'preview-num';
@@ -362,14 +359,108 @@ function appendPreviewCard(id, number, canvas) {
   img.alt = `スタンプ ${number}`;
   img.src = canvas.toDataURL('image/png');
 
-  card.appendChild(label);
-  card.appendChild(img);
+  const actions = document.createElement('div');
+  actions.className = 'preview-actions';
+
+  const excludeBtn = document.createElement('button');
+  excludeBtn.type = 'button';
+  excludeBtn.className = 'stamp-action-btn exclude-btn';
+  excludeBtn.textContent = '除外';
+  excludeBtn.setAttribute('aria-label', 'このコマを除外／復活');
+  excludeBtn.addEventListener('click', () => toggleExcluded(id));
+
+  const mainBtn = document.createElement('button');
+  mainBtn.type = 'button';
+  mainBtn.className = 'stamp-action-btn main-btn';
+  mainBtn.textContent = 'main';
+  mainBtn.setAttribute('aria-label', 'main.pngに指定');
+  mainBtn.addEventListener('click', () => setExportStamp('mainStampId', id));
+
+  const tabBtn = document.createElement('button');
+  tabBtn.type = 'button';
+  tabBtn.className = 'stamp-action-btn tab-btn2';
+  tabBtn.textContent = 'tab';
+  tabBtn.setAttribute('aria-label', 'tab.pngに指定');
+  tabBtn.addEventListener('click', () => setExportStamp('tabStampId', id));
+
+  actions.append(excludeBtn, mainBtn, tabBtn);
+  card.append(label, img, actions);
   el.previewGrid.appendChild(card);
 }
 
+function getStamp(id) {
+  return state.stamps.find((s) => s.id === id) || null;
+}
+
+function getActiveStamps() {
+  return state.stamps.filter((s) => !s.excluded);
+}
+
+function toggleExcluded(id) {
+  const stamp = getStamp(id);
+  if (!stamp) return;
+  stamp.excluded = !stamp.excluded;
+  if (stamp.excluded) {
+    if (state.exportConfig.mainStampId === id) state.exportConfig.mainStampId = null;
+    if (state.exportConfig.tabStampId === id) state.exportConfig.tabStampId = null;
+  }
+  refreshPreviewState();
+  updateStatus(stamp.excluded ? 'コマを除外しました。もう一度押すと復活します。' : 'コマを復活しました。');
+}
+
+function setExportStamp(key, id) {
+  const stamp = getStamp(id);
+  if (!stamp || stamp.excluded) return;
+  state.exportConfig[key] = state.exportConfig[key] === id ? null : id;
+  refreshPreviewState();
+  const name = key === 'mainStampId' ? 'main.png' : 'tab.png';
+  updateStatus(state.exportConfig[key] ? `${name} に指定しました。` : `${name} の指定を解除しました（先頭の有効スタンプを使います）。`);
+}
+
+function refreshPreviewState() {
+  const active = getActiveStamps();
+  const activeIndex = new Map(active.map((s, i) => [s.id, i + 1]));
+  el.previewGrid.querySelectorAll('.preview-card').forEach((card) => {
+    const id = card.dataset.stampId;
+    const stamp = getStamp(id);
+    const excluded = Boolean(stamp?.excluded);
+    card.classList.toggle('excluded', excluded);
+    const label = card.querySelector('.preview-num');
+    if (label) label.textContent = excluded ? '除外' : String(activeIndex.get(id) || 0).padStart(2, '0');
+    const excludeBtn = card.querySelector('.exclude-btn');
+    if (excludeBtn) {
+      excludeBtn.textContent = excluded ? '復活' : '除外';
+      excludeBtn.classList.toggle('active', excluded);
+      excludeBtn.setAttribute('aria-pressed', String(excluded));
+    }
+    const mainBtn = card.querySelector('.main-btn');
+    if (mainBtn) {
+      const on = state.exportConfig.mainStampId === id;
+      mainBtn.classList.toggle('active', on);
+      mainBtn.disabled = excluded;
+      mainBtn.setAttribute('aria-pressed', String(on));
+    }
+    const tabBtn = card.querySelector('.tab-btn2');
+    if (tabBtn) {
+      const on = state.exportConfig.tabStampId === id;
+      tabBtn.classList.toggle('active', on);
+      tabBtn.disabled = excluded;
+      tabBtn.setAttribute('aria-pressed', String(on));
+    }
+  });
+  el.stampCountBadge.textContent = `${active.length} / 40個`;
+  const countOk = LINE_SPEC.allowedCounts.includes(active.length);
+  el.warningsBox.innerHTML = active.length && !countOk
+    ? `<div class="warn-text">※現在 ${active.length} 個です（LINE規定は 8 / 16 / 24 / 32 / 40 個）。</div>`
+    : '';
+  el.exportBtn.disabled = active.length === 0;
+}
+
 async function handleExportZip() {
-  if (!processedCanvases.length) {
-    updateStatus('先に「一括生成」を実行してください。');
+  const activeIds = new Set(getActiveStamps().map((s) => s.id));
+  const activeItems = processedCanvases.filter((item) => activeIds.has(item.id));
+  if (!activeItems.length) {
+    updateStatus('先に「一括生成」を実行し、有効なコマを残してください。');
     return;
   }
 
@@ -378,7 +469,7 @@ async function handleExportZip() {
 
   try {
     const { zipBlob, warnings, fileCount } = await buildLineExportZip(
-      processedCanvases,
+      activeItems,
       state.exportConfig
     );
 
@@ -391,7 +482,7 @@ async function handleExportZip() {
     const url = URL.createObjectURL(zipBlob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `line-stamps-${processedCanvases.length}.zip`;
+    a.download = `line-stamps-${activeItems.length}.zip`;
     document.body.appendChild(a);
     a.click();
     a.remove();
