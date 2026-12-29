@@ -61,10 +61,10 @@ export function createInitialState() {
  * @param {string} params.name
  * @param {number} params.width
  * @param {number} params.height
- * @param {number} [params.rows=4]
- * @param {number} [params.cols=6]
+ * @param {number} [params.rows=6]
+ * @param {number} [params.cols=4]
  */
-export function createSheet({ id, name, width, height, rows = 4, cols = 6 }) {
+export function createSheet({ id, name, width, height, rows = 6, cols = 4 }) {
   return {
     id,
     name,

@@ -108,8 +108,8 @@ async function handleFilesSelected(event) {
     try {
       const img = await loadImageFromFile(file);
       const id = `sheet_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const rows = Math.max(1, Math.min(10, Number(el.rowsInput.value) || 4));
-      const cols = Math.max(1, Math.min(10, Number(el.colsInput.value) || 6));
+      const rows = Math.max(1, Math.min(10, Number(el.rowsInput.value) || 6));
+      const cols = Math.max(1, Math.min(10, Number(el.colsInput.value) || 4));
 
       const sheet = createSheet({
         id,
@@ -179,15 +179,15 @@ function handleApplyGrid() {
     updateStatus('先に画像を読み込んでください。');
     return;
   }
-  const rows = Math.max(1, Math.min(10, Number(el.rowsInput.value) || 4));
-  const cols = Math.max(1, Math.min(10, Number(el.colsInput.value) || 6));
+  const rows = Math.max(1, Math.min(10, Number(el.rowsInput.value) || 6));
+  const cols = Math.max(1, Math.min(10, Number(el.colsInput.value) || 4));
   sheet.grid.rows = rows;
   sheet.grid.cols = cols;
   sheet.grid.rowLines = createEvenLines(rows);
   sheet.grid.colLines = createEvenLines(cols);
   renderSheetTabs();
   renderActiveSheet();
-  updateStatus(`グリッドを ${rows}行 × ${cols}列 に更新しました。`);
+  updateStatus(`グリッドを たて${rows}段 × よこ${cols}列 に更新しました。`);
 }
 
 function renderActiveSheet() {
